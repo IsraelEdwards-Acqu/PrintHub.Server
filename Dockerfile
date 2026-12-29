@@ -6,17 +6,17 @@ FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 
 WORKDIR /src
 
-# Copy project file first
-COPY PrintHub.Api/PrintHub.Api.csproj PrintHub.Api/
+# Copy project file
+COPY PrintHub.Api.csproj ./
 
 # Restore dependencies
-RUN dotnet restore PrintHub.Api/PrintHub.Api.csproj
+RUN dotnet restore PrintHub.Api.csproj
 
-# Copy API source files
-COPY PrintHub.Api/ PrintHub.Api/
+# Copy application source
+COPY . .
 
-# Publish the API
-RUN dotnet publish PrintHub.Api/PrintHub.Api.csproj \
+# Publish application
+RUN dotnet publish PrintHub.Api.csproj \
     -c Release \
     -o /app/publish \
     --no-restore \
