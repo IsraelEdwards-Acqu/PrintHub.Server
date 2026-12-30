@@ -165,15 +165,7 @@ public sealed class BusinessPricingRulesController : ControllerBase
         await _database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return CreatedAtAction(
-            nameof(GetRulesAsync),
-            new
-            {
-                productType = product,
-                materialType = material,
-                sizeCode = size
-            },
-            ToResponse(rule));
+        return Created(string.Empty, ToResponse(rule));
     }
 
     private static BusinessPricingRuleResponse ToResponse(

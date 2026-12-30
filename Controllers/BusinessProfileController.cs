@@ -62,10 +62,7 @@ public sealed class BusinessProfileController : ControllerBase
             request,
             cancellationToken);
 
-        return CreatedAtAction(
-            nameof(GetProfileAsync),
-            null,
-            ToResponse(business));
+        return Created(string.Empty, ToResponse(business));
     }
 
     [HttpPut]
