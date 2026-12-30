@@ -63,14 +63,63 @@ string neonAuthAudience = builder.Configuration["NeonAuth:Audience"]
 string neonAuthJwksUrl = builder.Configuration["NeonAuth:JwksUrl"]
     ?? throw new InvalidOperationException("Neon Auth JWKS URL is missing.");
 
-using var authMetadataClient = new HttpClient();
-string jwksJson = await authMetadataClient.GetStringAsync(neonAuthJwksUrl);
-IEnumerable<SecurityKey> neonSigningKeys =
-    new JsonWebKeySet(jwksJson).GetSigningKeys();
-
-if (!neonSigningKeys.Any())
+using var authMetadataClient = new HttpClient
 {
-    throw new InvalidOperationException("Neon Auth returned no signing keys.");
+    Timeout = TimeSpan.FromSeconds(15)
+};
+List<SecurityKey> neonSigningKeys = [];
+string? jwksLoadFailure = null;
+
+for (int attempt = 1; attempt <= 5 && neonSigningKeys.Count == 0; attempt++)
+{
+    try
+    {
+        using HttpResponseMessage jwksResponse =
+            await authMetadataClient.GetAsync(neonAuthJwksUrl);
+        string jwksJson = await jwksResponse.Content.ReadAsStringAsync();
+        if (!jwksResponse.IsSuccessStatusCode)
+        {
+            jwksLoadFailure =
+                $"JWKS endpoint returned HTTP {(int)jwksResponse.StatusCode}.";
+        }
+        else
+        {
+            JsonWebKeySet jwks = new(jwksJson);
+            neonSigningKeys = jwks.GetSigningKeys().ToList();
+            if (neonSigningKeys.Count == 0)
+            {
+                string keyTypes = string.Join(
+                    ", ",
+                    jwks.Keys.Select(key => $"{key.Kty}/{key.Alg ?? "algorithm unspecified"}"));
+                jwksLoadFailure =
+                    $"JWKS endpoint returned {jwks.Keys.Count} key record(s) ({keyTypes}), but none were usable for signature validation.";
+            }
+        }
+    }
+    catch (Exception ex) when (
+        ex is HttpRequestException or
+        System.Text.Json.JsonException or
+        TaskCanceledException or
+        InvalidOperationException)
+    {
+        jwksLoadFailure = ex.Message;
+    }
+
+    if (neonSigningKeys.Count == 0 && attempt < 5)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(attempt * 2));
+    }
+}
+
+if (neonSigningKeys.Count == 0)
+{
+    string diagnosticUrl = Uri.TryCreate(neonAuthJwksUrl, UriKind.Absolute, out Uri? parsedJwksUrl)
+        ? parsedJwksUrl.GetLeftPart(UriPartial.Path)
+        : "configured NeonAuth:JwksUrl";
+    throw new InvalidOperationException(
+        $"Unable to load usable Neon Auth signing keys from {diagnosticUrl} after 5 attempts. " +
+        "Check Render's NeonAuth__JwksUrl override and confirm it returns a non-empty JWKS. " +
+        $"Last response: {jwksLoadFailure ?? "no key data"}");
 }
 
 builder.Services
