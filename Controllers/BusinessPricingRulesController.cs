@@ -22,10 +22,12 @@ public sealed class BusinessPricingRulesController : ControllerBase
     };
 
     private readonly PrintHubDbContext _database;
+    private readonly AccountBusinessService _accountBusiness;
 
     public BusinessPricingRulesController(PrintHubDbContext database)
     {
         _database = database;
+        _accountBusiness = new AccountBusinessService(database);
     }
 
     [HttpGet]
@@ -41,9 +43,15 @@ public sealed class BusinessPricingRulesController : ControllerBase
             return Unauthorized();
         }
 
+        Business? business = await _accountBusiness.GetForAccountAsync(tenant, cancellationToken);
+        if (business == null)
+        {
+            return Ok(Array.Empty<BusinessPricingRuleResponse>());
+        }
+
         IQueryable<BusinessPricingRule> query = _database.BusinessPricingRules
             .AsNoTracking()
-            .Where(rule => rule.BusinessId == tenant.BusinessId && rule.IsActive);
+            .Where(rule => rule.BusinessId == business.BusinessId && rule.IsActive);
 
         if (!string.IsNullOrWhiteSpace(productType))
         {
@@ -80,16 +88,6 @@ public sealed class BusinessPricingRulesController : ControllerBase
             return Unauthorized();
         }
 
-        if (!tenant.CanManageSettings)
-        {
-            return StatusCode(
-                StatusCodes.Status403Forbidden,
-                new
-                {
-                    message = "The active Neon organization role is not owner or administrator. Confirm this account's role, then sign in again to refresh its organization token."
-                });
-        }
-
         if (!SupportedMethods.Contains(request.PricingMethod))
         {
             return BadRequest(new
@@ -98,10 +96,7 @@ public sealed class BusinessPricingRulesController : ControllerBase
             });
         }
 
-        Business? business = await _database.Businesses
-            .SingleOrDefaultAsync(
-                candidate => candidate.BusinessId == tenant.BusinessId,
-                cancellationToken);
+        Business? business = await _accountBusiness.GetForAccountAsync(tenant, cancellationToken);
         if (business == null)
         {
             return Conflict(new
@@ -132,7 +127,7 @@ public sealed class BusinessPricingRulesController : ControllerBase
 
         List<BusinessPricingRule> previousVersions = await _database.BusinessPricingRules
             .Where(rule =>
-                rule.BusinessId == tenant.BusinessId &&
+                rule.BusinessId == business.BusinessId &&
                 rule.ProductType == product &&
                 rule.MaterialType == material &&
                 rule.SizeCode == size &&
@@ -150,7 +145,7 @@ public sealed class BusinessPricingRulesController : ControllerBase
 
         BusinessPricingRule rule = new()
         {
-            BusinessId = tenant.BusinessId,
+            BusinessId = business.BusinessId,
             ProductType = product,
             MaterialType = material,
             SizeCode = size,

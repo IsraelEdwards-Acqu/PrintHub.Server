@@ -39,6 +39,13 @@ public class PrintHubDbContext
         {
             entity.HasKey(x => x.BusinessId);
 
+            entity.Property(x => x.OwnerSubject)
+                .HasMaxLength(200);
+
+            entity.HasIndex(x => x.OwnerSubject)
+                .IsUnique()
+                .HasFilter("\"OwnerSubject\" <> ''");
+
             entity.Property(x => x.Name)
                 .HasMaxLength(200)
                 .IsRequired();

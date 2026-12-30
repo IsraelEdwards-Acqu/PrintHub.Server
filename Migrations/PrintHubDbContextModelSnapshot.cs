@@ -272,6 +272,11 @@ namespace PrintHub.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("OwnerSubject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("PhoneNumber")
                         .IsRequired()
                         .HasColumnType("text");
@@ -280,6 +285,10 @@ namespace PrintHub.Api.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("BusinessId");
+
+                    b.HasIndex("OwnerSubject")
+                        .IsUnique()
+                        .HasFilter("\"OwnerSubject\" <> ''");
 
                     b.ToTable("Businesses");
                 });

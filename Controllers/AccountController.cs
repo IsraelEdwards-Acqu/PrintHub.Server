@@ -20,11 +20,7 @@ public class AccountController : ControllerBase
         return Ok(new
         {
             Subject = subject,
-            Email = User.FindFirst("email")?.Value,
-            OrganizationId = User.FindFirst("organization_id")?.Value
-                ?? User.FindFirst("organizationId")?.Value
-                ?? User.FindFirst("org_id")?.Value,
-            Roles = User.FindAll("role").Select(claim => claim.Value).ToArray()
+            Email = User.FindFirst("email")?.Value
         });
     }
 }

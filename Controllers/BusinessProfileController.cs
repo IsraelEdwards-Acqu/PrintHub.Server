@@ -13,10 +13,12 @@ namespace PrintHub.Api.Controllers;
 public sealed class BusinessProfileController : ControllerBase
 {
     private readonly PrintHubDbContext _database;
+    private readonly AccountBusinessService _accountBusiness;
 
     public BusinessProfileController(PrintHubDbContext database)
     {
         _database = database;
+        _accountBusiness = new AccountBusinessService(database);
     }
 
     [HttpGet]
@@ -29,10 +31,7 @@ public sealed class BusinessProfileController : ControllerBase
             return Unauthorized();
         }
 
-        Business? business = await _database.Businesses
-            .SingleOrDefaultAsync(
-                candidate => candidate.BusinessId == tenant.BusinessId,
-                cancellationToken);
+        Business? business = await _accountBusiness.GetForAccountAsync(tenant, cancellationToken);
         if (business == null)
         {
             return NotFound();
@@ -52,35 +51,16 @@ public sealed class BusinessProfileController : ControllerBase
             return Unauthorized();
         }
 
-        if (!tenant.CanManageSettings)
+        Business? existing = await _accountBusiness.GetForAccountAsync(tenant, cancellationToken);
+        if (existing != null)
         {
-            return Forbid();
+            return Conflict(new { Message = "This account already has a business profile." });
         }
 
-        bool exists = await _database.Businesses.AnyAsync(
-            candidate => candidate.BusinessId == tenant.BusinessId,
+        Business business = await _accountBusiness.CreateForAccountAsync(
+            tenant,
+            request,
             cancellationToken);
-        if (exists)
-        {
-            return Conflict(new { Message = "This organization already has a business profile." });
-        }
-
-        Business business = new()
-        {
-            BusinessId = tenant.BusinessId,
-            Name = request.Name.Trim(),
-            Email = request.Email.Trim(),
-            PhoneNumber = request.PhoneNumber.Trim(),
-            Address = request.Address.Trim(),
-            Country = request.Country.Trim(),
-            CurrencyCode = request.CurrencyCode.Trim().ToUpperInvariant(),
-            IsActive = true,
-            IsVerified = true,
-            VerifiedAtUtc = DateTime.UtcNow
-        };
-
-        _database.Businesses.Add(business);
-        await _database.SaveChangesAsync(cancellationToken);
 
         return CreatedAtAction(
             nameof(GetProfileAsync),
@@ -99,15 +79,7 @@ public sealed class BusinessProfileController : ControllerBase
             return Unauthorized();
         }
 
-        if (!tenant.CanManageSettings)
-        {
-            return Forbid();
-        }
-
-        Business? business = await _database.Businesses
-            .SingleOrDefaultAsync(
-                candidate => candidate.BusinessId == tenant.BusinessId,
-                cancellationToken);
+        Business? business = await _accountBusiness.GetForAccountAsync(tenant, cancellationToken);
         if (business == null)
         {
             return NotFound();
