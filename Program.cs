@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using PrintHub.Api.Data;
 using PrintHub.Api.Services;
+using ScottBrady.IdentityModel.Crypto;
+using ScottBrady.IdentityModel.Tokens;
 var builder = WebApplication.CreateBuilder(args);
 
 var dataProtection = builder.Services
@@ -84,8 +86,46 @@ for (int attempt = 1; attempt <= 5 && neonSigningKeys.Count == 0; attempt++)
         }
         else
         {
+            // Read the public signing keys supplied by Neon Auth.
             JsonWebKeySet jwks = new(jwksJson);
-            neonSigningKeys = jwks.GetSigningKeys().ToList();
+
+            // Convert supported Ed25519 keys into
+            // security keys usable by JWT validation.
+            neonSigningKeys = jwks.Keys
+                .Where(key =>
+                    key.Kty == "OKP" &&
+                    key.Crv == "Ed25519" &&
+                    key.Alg == "EdDSA" &&
+                    !string.IsNullOrWhiteSpace(key.X) &&
+                    !string.IsNullOrWhiteSpace(key.Kid))
+                .Select(key =>
+                {
+                    byte[] publicKeyBytes =
+                        Base64UrlEncoder.DecodeBytes(key.X);
+
+                    if (publicKeyBytes.Length != 32)
+                    {
+                        throw new InvalidOperationException(
+                            "Invalid Ed25519 public key length.");
+                    }
+
+                    var parameters = new EdDsaParameters(
+                        ExtendedSecurityAlgorithms.Curves.Ed25519)
+                    {
+                        X = publicKeyBytes
+                    };
+
+                    var edDsa = EdDsa.Create(parameters);
+
+                    SecurityKey securityKey =
+                        new EdDsaSecurityKey(edDsa)
+                        {
+                            KeyId = key.Kid
+                        };
+
+                    return securityKey;
+                })
+                .ToList();
             if (neonSigningKeys.Count == 0)
             {
                 string keyTypes = string.Join(
@@ -134,6 +174,7 @@ builder.Services
             ValidAudience = neonAuthAudience,
             ValidateIssuerSigningKey = true,
             IssuerSigningKeys = neonSigningKeys,
+            ValidAlgorithms = new[] { "EdDSA" },
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(2),
             NameClaimType = "email",
