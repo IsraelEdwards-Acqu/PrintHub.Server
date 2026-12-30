@@ -78,6 +78,32 @@ builder.Services.AddAuthorization();
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
+
+await using (AsyncServiceScope scope = app.Services.CreateAsyncScope())
+{
+    PrintHubDbContext database = scope.ServiceProvider.GetRequiredService<PrintHubDbContext>();
+    ILogger<Program> logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    string[] pendingMigrations = (await database.Database.GetPendingMigrationsAsync()).ToArray();
+    logger.LogInformation(
+        "Applying {MigrationCount} pending database migration(s): {Migrations}",
+        pendingMigrations.Length,
+        string.Join(", ", pendingMigrations));
+    await database.Database.MigrateAsync();
+}
+
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            message = "The PrintHub API could not complete the request. Check the Render logs for the server error."
+        });
+    });
+});
+
 // =====================================================
 // SECURITY MIDDLEWARE
 // =====================================================
