@@ -284,6 +284,80 @@ namespace PrintHub.Api.Migrations
                     b.ToTable("Businesses");
                 });
 
+            modelBuilder.Entity("PrintHub.Api.Models.BusinessPricingRule", b =>
+                {
+                    b.Property<Guid>("PricingRuleId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AreaRoundingIncrement")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<int>("BatchSize")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBySubject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MaterialType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("MinimumBillableArea")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<string>("PricingMethod")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("ProductType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SizeCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PricingRuleId");
+
+                    b.HasIndex("BusinessId", "ProductType", "MaterialType", "SizeCode", "PricingMethod", "IsActive");
+
+                    b.HasIndex("BusinessId", "ProductType", "MaterialType", "SizeCode", "PricingMethod", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("IX_BusinessPricingRules_BusinessId_ProductType_MaterialType_S~1");
+
+                    b.ToTable("BusinessPricingRules");
+                });
+
             modelBuilder.Entity("PrintHub.Api.Models.CustomerMessage", b =>
                 {
                     b.Property<Guid>("MessageId")
@@ -393,6 +467,15 @@ namespace PrintHub.Api.Migrations
                     b.HasOne("PrintHub.Api.Models.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PrintHub.Api.Models.BusinessPricingRule", b =>
+                {
+                    b.HasOne("PrintHub.Api.Models.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

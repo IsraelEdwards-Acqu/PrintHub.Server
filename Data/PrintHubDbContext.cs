@@ -25,6 +25,9 @@ public class PrintHubDbContext
     public DbSet<CustomerMessage> CustomerMessages =>
         Set<CustomerMessage>();
 
+    public DbSet<BusinessPricingRule> BusinessPricingRules =>
+        Set<BusinessPricingRule>();
+
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
     {
@@ -39,6 +42,58 @@ public class PrintHubDbContext
             entity.Property(x => x.Name)
                 .HasMaxLength(200)
                 .IsRequired();
+        });
+
+        modelBuilder.Entity<BusinessPricingRule>(entity =>
+        {
+            entity.HasKey(x => x.PricingRuleId);
+
+            entity.Property(x => x.ProductType)
+                .HasMaxLength(100)
+                .IsRequired();
+            entity.Property(x => x.MaterialType)
+                .HasMaxLength(100)
+                .IsRequired();
+            entity.Property(x => x.SizeCode)
+                .HasMaxLength(40)
+                .IsRequired();
+            entity.Property(x => x.PricingMethod)
+                .HasMaxLength(30)
+                .IsRequired();
+            entity.Property(x => x.CurrencyCode)
+                .HasMaxLength(3)
+                .IsRequired();
+            entity.Property(x => x.UnitPrice).HasPrecision(18, 4);
+            entity.Property(x => x.MinimumBillableArea).HasPrecision(18, 4);
+            entity.Property(x => x.AreaRoundingIncrement).HasPrecision(18, 4);
+            entity.Property(x => x.CreatedBySubject)
+                .HasMaxLength(200)
+                .IsRequired();
+
+            entity.HasIndex(x => new
+            {
+                x.BusinessId,
+                x.ProductType,
+                x.MaterialType,
+                x.SizeCode,
+                x.PricingMethod,
+                x.Version
+            }).IsUnique();
+
+            entity.HasIndex(x => new
+            {
+                x.BusinessId,
+                x.ProductType,
+                x.MaterialType,
+                x.SizeCode,
+                x.PricingMethod,
+                x.IsActive
+            });
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // CUSTOMER MESSAGE CONFIGURATION

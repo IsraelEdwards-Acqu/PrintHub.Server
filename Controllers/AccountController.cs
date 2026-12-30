@@ -1,7 +1,5 @@
 ﻿using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using PrintHub.Api.Models;
 
 namespace PrintHub.Api.Controllers;
 
@@ -10,35 +8,23 @@ namespace PrintHub.Api.Controllers;
 [Authorize]
 public class AccountController : ControllerBase
 {
-    private readonly UserManager<ApplicationUser> _users;
-
-    public AccountController(
-        UserManager<ApplicationUser> users)
-    {
-        _users = users;
-    }
-
     [HttpGet("me")]
-    public async Task<IActionResult> GetCurrentUser()
+    public IActionResult GetCurrentUser()
     {
-        ApplicationUser? user =
-            await _users.GetUserAsync(User);
-
-        if (user == null || !user.IsActive)
+        string? subject = User.FindFirst("sub")?.Value;
+        if (string.IsNullOrWhiteSpace(subject))
         {
             return Unauthorized();
         }
 
-        IList<string> roles =
-            await _users.GetRolesAsync(user);
-
         return Ok(new
         {
-            user.Id,
-            user.FullName,
-            user.Email,
-            user.BusinessId,
-            Roles = roles
+            Subject = subject,
+            Email = User.FindFirst("email")?.Value,
+            OrganizationId = User.FindFirst("organization_id")?.Value
+                ?? User.FindFirst("organizationId")?.Value
+                ?? User.FindFirst("org_id")?.Value,
+            Roles = User.FindAll("role").Select(claim => claim.Value).ToArray()
         });
     }
 }

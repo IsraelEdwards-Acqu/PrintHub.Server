@@ -1,10 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using PrintHub.Api.Constants;
 using PrintHub.Api.Data;
 using PrintHub.Api.Models;
+using PrintHub.Api.Services;
 
 namespace PrintHub.Api.Controllers;
 
@@ -14,39 +13,104 @@ namespace PrintHub.Api.Controllers;
 public sealed class BusinessProfileController : ControllerBase
 {
     private readonly PrintHubDbContext _database;
-    private readonly UserManager<ApplicationUser> _users;
 
-    public BusinessProfileController(
-        PrintHubDbContext database,
-        UserManager<ApplicationUser> users)
+    public BusinessProfileController(PrintHubDbContext database)
     {
         _database = database;
-        _users = users;
     }
 
     [HttpGet]
     public async Task<ActionResult<BusinessProfileResponse>> GetProfileAsync(
         CancellationToken cancellationToken)
     {
-        Business? business = await GetCurrentBusinessAsync(cancellationToken);
-        if (business == null)
+        BusinessTenant? tenant = BusinessTenantResolver.Resolve(User);
+        if (tenant == null)
         {
             return Unauthorized();
+        }
+
+        Business? business = await _database.Businesses
+            .SingleOrDefaultAsync(
+                candidate => candidate.BusinessId == tenant.BusinessId,
+                cancellationToken);
+        if (business == null)
+        {
+            return NotFound();
         }
 
         return Ok(ToResponse(business));
     }
 
+    [HttpPost]
+    public async Task<ActionResult<BusinessProfileResponse>> CreateProfileAsync(
+        BusinessProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        BusinessTenant? tenant = BusinessTenantResolver.Resolve(User);
+        if (tenant == null)
+        {
+            return Unauthorized();
+        }
+
+        if (!tenant.CanManageSettings)
+        {
+            return Forbid();
+        }
+
+        bool exists = await _database.Businesses.AnyAsync(
+            candidate => candidate.BusinessId == tenant.BusinessId,
+            cancellationToken);
+        if (exists)
+        {
+            return Conflict(new { Message = "This organization already has a business profile." });
+        }
+
+        Business business = new()
+        {
+            BusinessId = tenant.BusinessId,
+            Name = request.Name.Trim(),
+            Email = request.Email.Trim(),
+            PhoneNumber = request.PhoneNumber.Trim(),
+            Address = request.Address.Trim(),
+            Country = request.Country.Trim(),
+            CurrencyCode = request.CurrencyCode.Trim().ToUpperInvariant(),
+            IsActive = true,
+            IsVerified = true,
+            VerifiedAtUtc = DateTime.UtcNow
+        };
+
+        _database.Businesses.Add(business);
+        await _database.SaveChangesAsync(cancellationToken);
+
+        return CreatedAtAction(
+            nameof(GetProfileAsync),
+            null,
+            ToResponse(business));
+    }
+
     [HttpPut]
-    [Authorize(Roles = EmployeeRoles.Owner + "," + EmployeeRoles.Administrator)]
     public async Task<ActionResult<BusinessProfileResponse>> UpdateProfileAsync(
         BusinessProfileRequest request,
         CancellationToken cancellationToken)
     {
-        Business? business = await GetCurrentBusinessAsync(cancellationToken);
-        if (business == null)
+        BusinessTenant? tenant = BusinessTenantResolver.Resolve(User);
+        if (tenant == null)
         {
             return Unauthorized();
+        }
+
+        if (!tenant.CanManageSettings)
+        {
+            return Forbid();
+        }
+
+        Business? business = await _database.Businesses
+            .SingleOrDefaultAsync(
+                candidate => candidate.BusinessId == tenant.BusinessId,
+                cancellationToken);
+        if (business == null)
+        {
+            return NotFound();
         }
 
         business.Name = request.Name.Trim();
@@ -59,28 +123,6 @@ public sealed class BusinessProfileController : ControllerBase
         await _database.SaveChangesAsync(cancellationToken);
 
         return Ok(ToResponse(business));
-    }
-
-    private async Task<Business?> GetCurrentBusinessAsync(
-        CancellationToken cancellationToken)
-    {
-        ApplicationUser? user = await _users.GetUserAsync(User);
-        if (user == null ||
-            !user.IsActive ||
-            !user.EmailConfirmed ||
-            user.BusinessId == Guid.Empty)
-        {
-            return null;
-        }
-
-        Business? business = await _database.Businesses
-            .SingleOrDefaultAsync(
-                candidate => candidate.BusinessId == user.BusinessId,
-                cancellationToken);
-
-        return business is { IsActive: true, IsVerified: true }
-            ? business
-            : null;
     }
 
     private static BusinessProfileResponse ToResponse(Business business)
