@@ -16,4 +16,5 @@ public class ApplicationUser : IdentityUser<Guid>
     // Account creation timestamp.
     public DateTime CreatedAtUtc { get; set; } =
         DateTime.UtcNow;
+    public bool MustChangePassword { get; set; } = false;
 }

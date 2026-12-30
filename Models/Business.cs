@@ -16,4 +16,11 @@ public class Business
 
     public DateTime CreatedAtUtc { get; set; } =
         DateTime.UtcNow;
+    public string Address { get; set; } = "";
+
+    public string Country { get; set; } = "Ghana";
+
+    public bool IsVerified { get; set; } = false;
+
+    public DateTime? VerifiedAtUtc { get; set; }
 }

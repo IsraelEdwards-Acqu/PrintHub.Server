@@ -2,14 +2,35 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using PrintHub.Api.Data;
 using PrintHub.Api.Models;
-
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using PrintHub.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
+
+var dataProtection = builder.Services
+    .AddDataProtection()
+    .SetApplicationName("PrintHub.Api");
+
+string? dataProtectionKeyDirectory =
+    builder.Configuration["DataProtection:KeyDirectory"];
+
+if (!string.IsNullOrWhiteSpace(dataProtectionKeyDirectory))
+{
+    Directory.CreateDirectory(dataProtectionKeyDirectory);
+    dataProtection.PersistKeysToFileSystem(
+        new DirectoryInfo(dataProtectionKeyDirectory));
+}
 
 // =====================================================
 // CONTROLLERS
 // =====================================================
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options =>
+{
+    options.Filters.Add(
+        new AuthorizeFilter());
+});
 
 // =====================================================
 // NEON POSTGRESQL DATABASE
@@ -62,9 +83,19 @@ builder.Services
 // =====================================================
 
 builder.Services.AddHealthChecks();
+builder.Services.AddScoped<BusinessProvisioningService>();
+builder.Services.AddScoped<RoleInitializationService>();
 
 var app = builder.Build();
 
+using (var scope = app.Services.CreateScope())
+{
+    var roleInitializer =
+        scope.ServiceProvider
+            .GetRequiredService<RoleInitializationService>();
+
+    await roleInitializer.InitializeAsync();
+}
 // =====================================================
 // SECURITY MIDDLEWARE
 // =====================================================
